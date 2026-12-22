@@ -75,7 +75,8 @@ object FileOps {
      * Runs [work], which looks at a file and then reads it. On the phone's shared storage a file
      * can be out of sight for a moment while a new version takes its place, even though the look
      * just before found it. The moment is short but not always over at once, so there is a pause
-     * before each new try, about half a second in all.
+     * before each new try, about half a second in all. The storage may also say so only when the
+     * file has been opened and is being read, and then the exception is not of a type of its own.
      */
     @Throws(IOException::class)
     fun <T> whenInSight(work: () -> T): T {
@@ -83,8 +84,8 @@ object FileOps {
         while (true) {
             try {
                 return work()
-            } catch (e: NoSuchFileException) {
-                if (pause > 320) throw e
+            } catch (e: IOException) {
+                if (e !is NoSuchFileException && e.message != "No such file or directory" || pause > 320) throw e
                 Thread.sleep(pause)
                 pause *= 2
             }

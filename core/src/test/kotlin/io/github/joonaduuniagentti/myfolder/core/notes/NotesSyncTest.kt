@@ -59,7 +59,7 @@ class NotesSyncTest {
                             screen.round()
                         } catch (e: java.io.IOException) {
                             // The app would tell and try again. Here it is a fault, but not one that may end the whole run.
-                            problems += "turn $turn, $name: $e"
+                            problems += "turn $turn, $name: ${e.stackTraceToString().lines().take(12).joinToString("\n")}"
                         }
                         Thread.sleep(r.nextLong(if (turn % 2 == 0) 60 else 160))
                     }

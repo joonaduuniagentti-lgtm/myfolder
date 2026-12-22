@@ -399,6 +399,16 @@ class WireTest {
         assertEquals("words", text)
     }
 
+    /** Found on Android 11: the storage said so only when the file was already being read. */
+    @Test
+    fun aFileThatGoesOutOfSightWhileItIsReadIsWaitedFor() {
+        var looks = 0
+        assertEquals("words", FileOps.whenInSight { if (++looks < 4) throw IOException("No such file or directory") else "words" })
+        looks = 0
+        assertFailsWith<IOException> { FileOps.whenInSight<String> { looks++; throw IOException("Input/output error") } }
+        assertEquals(1, looks, "another fault is told at once")
+    }
+
     @Test
     fun aFileThatStaysOutOfSightIsToldAbout() {
         var looks = 0
