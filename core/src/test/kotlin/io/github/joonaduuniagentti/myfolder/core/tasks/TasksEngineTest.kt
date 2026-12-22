@@ -13,10 +13,7 @@ import kotlin.test.assertTrue
 class TasksEngineTest {
     private class Side(val node: Rig.Node, val writes: AtomicInteger, val skew: Long) {
         var store = open()
-        fun open(): TasksStore {
-            // As in Node: the engine's events reach the store by polling here, as the rig has its own listener.
-            return TasksStore(node.root, node.state.resolve("tasks"), { node.engine.isFolderReady() }, { writes.incrementAndGet(); node.engine.requestScan() }, clock = { System.currentTimeMillis() + skew })
-        }
+        fun open(): TasksStore = node.openTasks(clock = { System.currentTimeMillis() + skew }) { writes.incrementAndGet() }
     }
 
     private fun shown(store: TasksStore) = store.board.lists.joinToString("\n") { l -> "${l.id} ${l.name}: " + l.tasks.joinToString { "${it.id} ${it.text} ${it.done}" } }

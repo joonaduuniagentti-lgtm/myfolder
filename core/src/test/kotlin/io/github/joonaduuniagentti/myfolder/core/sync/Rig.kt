@@ -45,6 +45,10 @@ class Rig(
     inner class Node(val name: String, private val label: String, private val windowsNames: Boolean) {
         val root: Path = sharedBase.resolve(name).resolve("shared")
         val state: Path = base.resolve(name).resolve("state")
+
+        /** Told about each file that the sync has put in its place, as the app is. */
+        @Volatile
+        var onFileWritten: (Path) -> Unit = {}
         var engine: SyncEngine = open()
             private set
 
@@ -61,6 +65,8 @@ class Rig(
                 override fun onActivity(kind: ActivityKind, path: String) {
                     events += "$name $kind $path"
                 }
+
+                override fun onFileWritten(file: Path) = this@Node.onFileWritten(file)
             },
         ).also { it.start() }
 
@@ -82,6 +88,9 @@ class Rig(
             Files.write(target, content)
             Files.setLastModifiedTime(target, FileTime.fromMillis(tick()))
         }
+
+        /** Gives a file that is there already a time of its own. */
+        fun stamp(path: String) = FileOps.trySetMtime(file(path), tick())
 
         fun read(path: String): String? = file(path).let { if (Files.isRegularFile(it)) String(Files.readAllBytes(it)) else null }
 
@@ -146,6 +155,7 @@ class Rig(
     }
 
     /** A modification time that grows by a second on every call, so every write is visible to a scan. */
+    @Synchronized
     fun tick(): Long {
         clock += 1000
         return clock

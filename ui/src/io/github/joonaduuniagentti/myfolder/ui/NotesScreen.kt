@@ -481,6 +481,8 @@ private fun NoteText(note: OpenNote, modifier: Modifier, wide: Boolean) {
             }
         }
     }
+    val titleField = remember(note) { FieldText() }
+    val bodyField = remember(note) { FieldText() }
     val doc = remember(note.revision, note.body.text) { note.editor.doc }
     val look = remember(doc, colors) { NoteLook(doc, colors) }
     val side = if (wide) 28.dp else 20.dp
@@ -490,8 +492,10 @@ private fun NoteText(note: OpenNote, modifier: Modifier, wide: Boolean) {
         val room = (maxHeight - 120.dp).coerceAtLeast(160.dp)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = side)) {
             Column(Modifier.widthIn(max = 760.dp)) {
+                val title = note.title
+                titleField.Drawn(title)
                 BasicTextField(
-                    note.title, note::onTitle,
+                    title, { note.onTitle(titleField.changed(it, note.title)) },
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).semantics { contentDescription = "Otsikko" },
                     textStyle = Look.type.noteTitle.copy(color = colors.text),
                     cursorBrush = SolidColor(colors.phone),
@@ -502,8 +506,10 @@ private fun NoteText(note: OpenNote, modifier: Modifier, wide: Boolean) {
                     if (note.title.text.isEmpty()) Txt("Otsikko", style = Look.type.noteTitle, color = colors.muted.copy(alpha = 0.6f))
                     inner()
                 }
+                val body = note.body
+                bodyField.Drawn(body)
                 BasicTextField(
-                    note.body, note::onBody,
+                    body, { note.onBody(bodyField.changed(it, note.body)) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = room).focusRequester(focus)
                         .semantics { contentDescription = "Muistiinpanon teksti" }
                         .onPreviewKeyEvent { event ->
