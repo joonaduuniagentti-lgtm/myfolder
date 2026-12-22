@@ -167,6 +167,17 @@ class AppOnDeviceTest {
     }
 
     /**
+     * Writes into the field that has the cursor like the phone's keyboard does. Everything in
+     * [write] is over before the screen is drawn again: keyboards finish the last word once more, or
+     * begin the next one, before the app's own change is on the screen.
+     */
+    private fun ActivityScenario<MainActivity>.keyboard(write: android.view.inputmethod.InputConnection.() -> Unit) {
+        screen.waitForIdle()
+        onActivity { it.currentFocus!!.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.write() }
+        screen.waitForIdle()
+    }
+
+    /**
      * Like [waitFor], for things the screen itself does after a while, such as storing a note.
      * The pauses inside the screens follow the test's own clock, which runs at full speed only in here.
      */
@@ -921,12 +932,19 @@ class AppOnDeviceTest {
             text.performTextInput("Ostokset")
             text.performTextInput("\n")
             press("Tehtävälista")
-            text.performTextInput("maito")
-            text.performTextInput("\n") // the list goes on by itself
-            text.performTextInput("leipä")
+            it.keyboard {
+                commitText("maito", 1)
+                commitText("\n", 1) // the list goes on by itself
+                finishComposingText()
+            }
+            it.keyboard {
+                commitText("voi\n", 1)
+                commitText("le", 1)
+            }
+            text.performTextInput("ipä")
             press("Lihavointi")
             text.performTextInput(" x2")
-            waitWithScreen("the note on the computer") { pcNote("Ostokset") == "Ostokset\n- [ ] maito\n- [ ] leipä** x2**" }
+            waitWithScreen("the note on the computer") { pcNote("Ostokset") == "Ostokset\n- [ ] maito\n- [ ] voi\n- [ ] leipä** x2**" }
 
             // The title line is its own; without it the first line is the title.
             screen.onNodeWithContentDescription("Otsikko").performTextInput("Kauppalista")
@@ -934,7 +952,7 @@ class AppOnDeviceTest {
 
             // A press on the box ticks the task. It is on the second line of the text.
             text.performTouchInput { click(Offset(9.dp.toPx(), 39.sp.toPx())) }
-            waitWithScreen("the ticked task on the computer") { pcNote("Kauppalista") == "Ostokset\n- [x] maito\n- [ ] leipä** x2**" }
+            waitWithScreen("the ticked task on the computer") { pcNote("Kauppalista") == "Ostokset\n- [x] maito\n- [ ] voi\n- [ ] leipä** x2**" }
 
             // What is written on the computer appears in the note that is open on the phone.
             val there = computer!!.notes.open(computer!!.notes.list().single().id)!!
@@ -942,7 +960,7 @@ class AppOnDeviceTest {
             waitForTextWith("tietokoneelta", seconds = 60)
             press("Takaisin")
             waitForText("Kauppalista")
-            waitForTextWith("1/2 tehty")
+            waitForTextWith("1/3 tehty")
         }
         assertTrue("notes are not listed as files", NodeHolder.activityLines().none { it.contains(".muistiinpanot") })
         assertTrue("earlier versions of a note do not go to the trash", NodeHolder.node!!.engine.trashItems().none { it.originalPath.contains(".muistiinpanot") })
@@ -1173,21 +1191,15 @@ class AppOnDeviceTest {
             press(field)
             screen.waitForIdle()
             screen.onNodeWithContentDescription(field).assertIsFocused()
-            // What keyboards do: the word is finished once more, or the next one begun, before the
-            // screen has been drawn again and the field emptied.
-            it.onActivity { activity ->
-                val keyboard = activity.currentFocus!!.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
-                keyboard.commitText("Rusinat\n", 1)
-                keyboard.finishComposingText()
+            it.keyboard {
+                commitText("Rusinat\n", 1)
+                finishComposingText()
             }
-            screen.waitForIdle()
             assertEquals("added once", 1, phoneTasks().count { text -> text == "Rusinat" })
-            it.onActivity { activity ->
-                val keyboard = activity.currentFocus!!.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
-                keyboard.commitText("Sokeri\n", 1)
-                keyboard.commitText("Ma", 1)
+            it.keyboard {
+                commitText("Sokeri\n", 1)
+                commitText("Ma", 1)
             }
-            screen.waitForIdle()
             assertEquals("added once", 1, phoneTasks().count { text -> text == "Sokeri" })
             val left = screen.onNodeWithContentDescription(field).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
             assertEquals("only the new word is in the field", "Ma", left)

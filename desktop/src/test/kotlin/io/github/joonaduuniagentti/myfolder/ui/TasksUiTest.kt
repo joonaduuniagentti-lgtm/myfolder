@@ -203,33 +203,6 @@ class TasksUiTest {
         assertEquals("a\n", withLineBreak(TextFieldValue("abc", TextRange(3, 1))).text)
     }
 
-    /** The keyboard goes on from the old text until the field has been drawn empty. */
-    @Test
-    fun whatTheKeyboardDoesRightAfterEnter() {
-        fun value(text: String, cursor: Int = text.length) = TextFieldValue(text, TextRange(cursor))
-        val field = FieldText()
-        fun enter(text: TextFieldValue) {
-            field.drawn(TextFieldValue())
-            assertEquals(text, field.changed(text))
-            field.added()
-        }
-        enter(value("maito\n"))
-        assertEquals("", field.changed(value("maito\n")).text) // the word is finished once more
-        assertEquals("", field.changed(value("maito")).text)
-        assertEquals("", field.changed(value("maitoa\n")).text)
-        assertEquals(value("l"), field.changed(value("maito\nl")))
-        assertEquals(value("leipä\n"), field.changed(value("maito\nleipä\n")))
-        field.added()
-        assertEquals("", field.changed(value("maito\nleipä\n")).text)
-        assertEquals(value("v"), field.changed(value("maito\nleipä\nv")))
-        field.drawn(value("v"))
-        assertEquals(value("vo"), field.changed(value("vo")))
-
-        enter(value("a\nb", 2)) // Enter in the middle of the text
-        assertEquals("", field.changed(value("a\nb", 2)).text)
-        assertEquals(value("x"), field.changed(value("a\nxb", 3)))
-    }
-
     /** The other device deletes what is open here. */
     @Test
     fun whatIsOpenGoesWithWhatItIsAbout() {

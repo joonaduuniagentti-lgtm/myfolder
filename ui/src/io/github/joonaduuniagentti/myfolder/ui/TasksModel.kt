@@ -70,40 +70,6 @@ internal fun withLineBreak(value: TextFieldValue): TextFieldValue {
     return TextFieldValue(value.text.replaceRange(at, value.selection.max, "\n"), TextRange(at + 1))
 }
 
-/**
- * Follows what the keyboard sees in a field that is emptied when its text has been added as a task.
- * The field is emptied only when it is drawn the next time, and until then the keyboard goes on
- * from the old text. Many keyboards touch the last word once more right after Enter: taken as such,
- * that would add the same task again or bring its text back into the field.
- */
-internal class FieldText {
-    private var held = TextFieldValue()
-    private var done: TextFieldValue? = null
-
-    /** The field has been drawn, so the keyboard sees [value] from now on. */
-    fun drawn(value: TextFieldValue) {
-        held = value
-        done = null
-    }
-
-    /** The text has been added as a task, and the field waits to be emptied. */
-    fun added() {
-        done = held
-    }
-
-    /** The keyboard changed the text into [now]. Returns what of it has not been added yet. */
-    fun changed(now: TextFieldValue): TextFieldValue {
-        held = now
-        val old = done ?: return now
-        val before = old.text.take(old.selection.end)
-        val after = old.text.drop(old.selection.end)
-        if (now.text.length <= old.text.length || !now.text.startsWith(before) || !now.text.endsWith(after)) return TextFieldValue()
-        val text = now.text.substring(before.length, now.text.length - after.length)
-        fun at(place: Int) = (place - before.length).coerceIn(0, text.length)
-        return TextFieldValue(text, TextRange(at(now.selection.start), at(now.selection.end)))
-    }
-}
-
 /** The name of a list while it is written. */
 internal class NameEdit(val listId: String, val original: String) {
     var text by mutableStateOf(TextFieldValue(original, TextRange(0, original.length)))

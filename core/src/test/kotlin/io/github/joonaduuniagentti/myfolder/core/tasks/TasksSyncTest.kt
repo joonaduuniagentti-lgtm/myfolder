@@ -9,8 +9,6 @@ import kotlin.test.assertTrue
 
 /** Tasks through the real sync engine. */
 class TasksSyncTest {
-    private fun Rig.Node.tasks() = TasksStore(root, state.resolve("tasks"), usable = { engine.isFolderReady() }, written = { engine.requestScan() })
-
     private fun TasksStore.texts() = board.lists.flatMap { it.tasks }.map { "${it.text} ${it.done}" }
 
     private fun Rig.same(a: TasksStore, b: TasksStore, what: String) = waitUntil(what) {
@@ -23,8 +21,8 @@ class TasksSyncTest {
     fun tasksGoBothWays() {
         Rig(windowsNamesOnA = true).use { rig ->
             rig.waitUntil("the folders") { rig.a.engine.isFolderReady() && rig.b.engine.isFolderReady() }
-            val a = rig.a.tasks()
-            val b = rig.b.tasks()
+            val a = rig.a.openTasks()
+            val b = rig.b.openTasks()
             // Both begin before they have ever met.
             a.addTask(null, "Koneelta")
             b.addTask(null, "Puhelimesta")
@@ -51,8 +49,8 @@ class TasksSyncTest {
     fun aDeviceStartsAgainFromNothing() {
         Rig().use { rig ->
             rig.waitUntil("the folders") { rig.a.engine.isFolderReady() && rig.b.engine.isFolderReady() }
-            val a = rig.a.tasks()
-            var b = rig.b.tasks()
+            val a = rig.a.openTasks()
+            var b = rig.b.openTasks()
             repeat(5) { a.addTask(null, "a$it") }
             repeat(5) { b.addTask(null, "b$it") }
             rig.connect()
@@ -64,7 +62,7 @@ class TasksSyncTest {
             rig.b.restart(loseIndex = true)
             a.addTask(null, "sillä välin")
             a.flush()
-            b = rig.b.tasks()
+            b = rig.b.openTasks()
             rig.connect()
             rig.same(a, b, "all on both again")
             assertEquals(11, b.texts().size)
@@ -82,7 +80,7 @@ class TasksSyncTest {
         Rig().use { rig ->
             rig.waitUntil("the folders") { rig.a.engine.isFolderReady() && rig.b.engine.isFolderReady() }
             rig.connect()
-            val stores = listOf(rig.a.tasks(), rig.b.tasks())
+            val stores = listOf(rig.a.openTasks(), rig.b.openTasks())
             stores[0].addTask(null, "ensimmäinen")
             rig.same(stores[0], stores[1], "the first one")
             val threads = stores.mapIndexed { index, store ->
