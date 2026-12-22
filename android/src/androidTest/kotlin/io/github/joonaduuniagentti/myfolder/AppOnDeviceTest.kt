@@ -10,7 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -67,7 +67,11 @@ import org.junit.runners.MethodSorters
 class AppOnDeviceTest {
     private val app: Context get() = ApplicationProvider.getApplicationContext()
 
-    /** For the steps that press buttons on the app's own screens. */
+    /**
+     * For the steps that press buttons on the app's own screens. With this version of the rule the
+     * screens are drawn in the main thread only, as in the real app. The older one could go on
+     * drawing in the background thread that had just read a list, and that ended the test.
+     */
     @get:Rule
     val screen = createEmptyComposeRule()
 
@@ -164,7 +168,7 @@ class AppOnDeviceTest {
 
     /**
      * Like [waitFor], for things the screen itself does after a while, such as storing a note.
-     * The pauses inside the screens follow the test's own clock, which only runs in here.
+     * The pauses inside the screens follow the test's own clock, which runs at full speed only in here.
      */
     private fun waitWithScreen(what: String, seconds: Int = 60, condition: () -> Boolean) = try {
         screen.waitUntil(seconds * 1000L) { condition() }
@@ -187,6 +191,7 @@ class AppOnDeviceTest {
         val deadline = System.currentTimeMillis() + seconds * 1000L
         while (System.currentTimeMillis() < deadline) {
             if (condition()) return
+            screen.mainClock.advanceTimeByFrame() // what a button started goes on only when the test's clock runs
             Thread.sleep(100)
         }
         val node = NodeHolder.node

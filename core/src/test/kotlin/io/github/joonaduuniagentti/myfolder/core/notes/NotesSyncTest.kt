@@ -12,7 +12,16 @@ import kotlin.test.assertTrue
 
 /** Notes through the real sync engine. */
 class NotesSyncTest {
-    private fun Rig.Node.notes() = NotesStore(root, changed = { engine.requestScan() }, iterations = 1, undisturbed = { engine.undisturbed(it) })
+    /**
+     * The clock never shows a full second. The time in the file is then written without decimals,
+     * four characters shorter, and a line of four characters added at that moment leaves the file as
+     * long as it was. Within one second that looks like the same file, because these engines do not
+     * wait for a file to settle. The apps wait two seconds, so there the times always differ.
+     */
+    private fun Rig.Node.notes() = NotesStore(
+        root, clock = { System.currentTimeMillis() or 1 }, changed = { engine.requestScan() }, iterations = 1,
+        undisturbed = { engine.undisturbed(it) },
+    )
 
     /** One session as the editor drives it: the text on the screen, stored now and then. */
     private class Screen(val session: NoteSession) {
