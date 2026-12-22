@@ -8,6 +8,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -163,7 +164,19 @@ class AppOnDeviceTest {
 
     private fun press(label: String) {
         waitForPicture(label)
-        screen.onNodeWithContentDescription(label).performClick()
+        screen.onNodeWithContentDescription(label).press()
+    }
+
+    /** Presses the button once it can be pressed: many are off for a moment while the earlier press is dealt with. */
+    private fun SemanticsNodeInteraction.press() {
+        screen.waitUntil(20_000) {
+            try {
+                !fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled)
+            } catch (_: AssertionError) {
+                false // not on the screen yet
+            }
+        }
+        performClick()
     }
 
     /**
@@ -378,25 +391,25 @@ class AppOnDeviceTest {
 
         openApp(Tab.SETTINGS).use {
             waitForText("Avaa roskakori")
-            screen.onNodeWithText("Avaa roskakori").performScrollTo().performClick()
+            screen.onNodeWithText("Avaa roskakori").performScrollTo().press()
             waitForText("Tyhjennä roskakori")
             // The files must be what the screen shows first, above the settings.
             waitForText("roskiin-1.txt", seconds = 5)
             screen.onNodeWithText("roskiin-2.txt").assertExists()
 
             // Delete one file with its own button.
-            screen.onAllNodesWithText("Poista")[0].performClick()
+            screen.onAllNodesWithText("Poista")[0].press()
             waitFor("one file to be deleted from the trash", seconds = 20) { NodeHolder.node!!.engine.trashItems().size == inTrash - 1 }
 
             // Then everything, which asks first.
-            screen.onNodeWithText("Tyhjennä roskakori").performClick()
+            screen.onNodeWithText("Tyhjennä roskakori").press()
             waitForText("Poista kaikki")
-            screen.onNodeWithText("Poista kaikki").performClick()
+            screen.onNodeWithText("Poista kaikki").press()
             waitForText("Roskakori on tyhjä.")
             assertTrue(NodeHolder.node!!.engine.trashItems().isEmpty())
             assertEquals(0L, NodeHolder.node!!.engine.trashStats().bytes)
 
-            screen.onNodeWithText("Takaisin").performClick()
+            screen.onNodeWithText("Takaisin").press()
             waitForText("Avaa roskakori")
         }
         assertFalse("no trashed file may remain on disk", File(phoneFolder, ".myfolder/trash").walkTopDown().any { it.isFile })
@@ -422,26 +435,17 @@ class AppOnDeviceTest {
         openApp(Tab.SETTINGS).use {
             waitForTextWith("Vapaata tilaa:")
             waitForTextWith("Keskeneräiset siirrot: 1 tiedosto")
-            screen.onNodeWithText("Poista keskeneräiset siirrot").performScrollTo().performClick()
+            screen.onNodeWithText("Poista keskeneräiset siirrot").performScrollTo().press()
             waitFor("the cut-off transfer to be deleted", seconds = 20) { !cut.exists() }
 
-            screen.onNodeWithText("Avaa roskakori").performScrollTo().performClick()
+            screen.onNodeWithText("Avaa roskakori").performScrollTo().press()
             waitForText("Roskakorin asetukset")
-            screen.onNodeWithText("Roskakorin asetukset").performClick()
+            screen.onNodeWithText("Roskakorin asetukset").press()
             waitForText("7 pv")
-            screen.onNodeWithText("7 pv").performClick()
+            screen.onNodeWithText("7 pv").press()
             waitFor("the retention time to change", seconds = 20) { engine.trashPolicy().days == 7 }
-            // The buttons are off for a moment while the first change is saved, so the press is repeated until it takes.
-            waitFor("the size limit to change", seconds = 20) {
-                if (engine.trashPolicy().maxBytes != 1L shl 30) {
-                    try {
-                        screen.onNodeWithText("1 Gt").performScrollTo().performClick()
-                    } catch (_: AssertionError) {
-                    }
-                    Thread.sleep(400)
-                }
-                engine.trashPolicy().maxBytes == 1L shl 30
-            }
+            screen.onNodeWithText("1 Gt").performScrollTo().press()
+            waitFor("the size limit to change", seconds = 20) { engine.trashPolicy().maxBytes == 1L shl 30 }
             waitForTextWith("vanhimmat poistetaan heti")
         }
         engine.setTrashPolicy(TrashPolicy(30, 0)) // back to the defaults for the steps that follow
@@ -539,7 +543,7 @@ class AppOnDeviceTest {
 
         openApp(Tab.HOME).use {
             waitForText("Suuri poisto odottaa vahvistusta")
-            screen.onNodeWithText("Hae tiedostot takaisin").performScrollTo().performClick()
+            screen.onNodeWithText("Hae tiedostot takaisin").performScrollTo().press()
             waitFor("the files to come back from the computer", seconds = 300) {
                 (folder.list()?.size ?: 0) == 300 && bothIdle()
             }
@@ -628,10 +632,10 @@ class AppOnDeviceTest {
 
         openApp(Tab.HOME).use {
             waitForText("Näytä ristiriidat")
-            screen.onNodeWithText("Näytä ristiriidat").performScrollTo().performClick()
+            screen.onNodeWithText("Näytä ristiriidat").performScrollTo().press()
             waitForText("Ota kopio tilalle")
             screen.onNodeWithText("yhteinen.txt").assertExists()
-            screen.onNodeWithText("Ota kopio tilalle").performClick()
+            screen.onNodeWithText("Ota kopio tilalle").press()
             waitFor("the phone's version to become the file on both devices", seconds = 90) {
                 phoneRead("yhteinen.txt") == "puhelimen muokkaus" && pcRead("yhteinen.txt") == "puhelimen muokkaus" && bothIdle()
             }
@@ -771,7 +775,7 @@ class AppOnDeviceTest {
             assertFalse("nothing half-received is left behind", File(NodeHolder.defaultInbox(), Courier.TMP_DIR).exists())
             openApp(Tab.HOME).use {
                 waitForTextWith("Vastaanotettu toiselta laitteelta: puhelimeen.txt", seconds = 60)
-                screen.onNodeWithText("Siirrot").performClick()
+                screen.onNodeWithText("Siirrot").press()
                 waitForText("Sisäinen tallennustila > Download")
             }
         } finally {
@@ -794,7 +798,7 @@ class AppOnDeviceTest {
             waitForTextWith("peruttava.txt (")
             waitForTextWith("odottaa yhteyttä")
             // The second file is taken back before it has gone anywhere.
-            screen.onAllNodesWithText("Peruuta lähetys")[1].performScrollTo().performClick()
+            screen.onAllNodesWithText("Peruuta lähetys")[1].performScrollTo().press()
             waitFor("the cancelled file to leave the queue") { courier.status().outgoing.map { it.name } == listOf("odottava.txt") }
         }
         computer = newComputer().also { it.start() }
@@ -822,7 +826,7 @@ class AppOnDeviceTest {
             openApp(Tab.TRANSFER).use {
                 waitForText("Sisäinen tallennustila > Documents > myfolder-test-saapuneet")
                 waitForText("Palauta oletuskansio (Download)")
-                screen.onNodeWithText("Palauta oletuskansio (Download)").performScrollTo().performClick()
+                screen.onNodeWithText("Palauta oletuskansio (Download)").performScrollTo().press()
                 waitFor("the default folder to be back in use") { courier.destination() == NodeHolder.defaultInbox().toPath() }
                 waitForText("Sisäinen tallennustila > Download")
             }
@@ -995,24 +999,24 @@ class AppOnDeviceTest {
         waitFor("the note on the computer") { pcNote("Salainen") == "avainkoodi 4417" }
         openApp(Tab.NOTES).use {
             waitForText("Salainen")
-            screen.onNodeWithText("Salainen").performClick()
+            screen.onNodeWithText("Salainen").press()
             press("Suojaa salasanalla")
             waitForPicture("Uusi salasana")
             screen.onNodeWithContentDescription("Uusi salasana").performTextInput("Äiti 1")
             screen.onNodeWithContentDescription("Salasana uudelleen").performTextInput("Äiti 1")
-            screen.onNodeWithText("Ota käyttöön").performClick()
+            screen.onNodeWithText("Ota käyttöön").press()
             waitWithScreen("the note to be locked", seconds = 90) { phone.list().first { it.id == id }.locked }
             press("Takaisin")
 
             waitForText("Salainen")
             assertTrue(screen.onAllNodesWithText("avainkoodi 4417", substring = true).fetchSemanticsNodes().isEmpty())
-            screen.onNodeWithText("Salainen").performClick()
+            screen.onNodeWithText("Salainen").press()
             waitForPicture("Salasana")
             screen.onNodeWithContentDescription("Salasana").performTextInput("väärä")
-            screen.onNodeWithText("Avaa").performClick()
+            screen.onNodeWithText("Avaa").press()
             waitForText("Salasana ei ole oikea.", seconds = 60)
             screen.onNodeWithContentDescription("Salasana").performTextReplacement("Äiti 1")
-            screen.onNodeWithText("Avaa").performClick()
+            screen.onNodeWithText("Avaa").press()
             waitForTextWith("avainkoodi 4417", seconds = 60)
             if (android.os.Build.VERSION.SDK_INT < 33) {
                 screen.waitForIdle()
@@ -1046,20 +1050,20 @@ class AppOnDeviceTest {
             press("Poista muistiinpano Turha muistiinpano")
             waitWithScreen("the note to leave the computer's list too") { pcNote("Turha muistiinpano") == null }
             waitForText("Kumoa poisto")
-            screen.onNodeWithText("Kumoa poisto").performClick()
+            screen.onNodeWithText("Kumoa poisto").press()
             waitWithScreen("the note to come back on both") { pcNote("Turha muistiinpano") == "pois" && phone.list().any { it.id == id } }
 
             // Deleted from inside the note, and then for good.
             waitForText("Turha muistiinpano")
-            screen.onNodeWithText("Turha muistiinpano").performClick()
+            screen.onNodeWithText("Turha muistiinpano").press()
             press("Poista tämä muistiinpano")
             waitWithScreen("the note among the deleted ones") { phone.deleted().any { it.id == id } }
             waitForTextWith("Poistetut (")
-            screen.onNodeWithText("Poistetut (", substring = true).performScrollTo().performClick()
+            screen.onNodeWithText("Poistetut (", substring = true).performScrollTo().press()
             waitForText("Poista pysyvästi")
-            screen.onNodeWithText("Poista pysyvästi").performClick()
+            screen.onNodeWithText("Poista pysyvästi").press()
             waitForText("Poista") // it asks first
-            screen.onNodeWithText("Poista").performClick()
+            screen.onNodeWithText("Poista").press()
             waitWithScreen("the note to be gone from both") { phone.deleted().isEmpty() && computer!!.notes.deleted().isEmpty() }
         }
         assertNull(phone.open(id))
@@ -1131,7 +1135,7 @@ class AppOnDeviceTest {
             waitWithScreen("all on the computer, the newest on top") { pcTasks() == listOf("Juusto", "Voi", "Leipä", "Maito") }
 
             // A press elsewhere closes the keyboard, and the whole list is in sight again.
-            screen.onNodeWithText("Tehtävät 4").performClick()
+            screen.onNodeWithText("Tehtävät 4").press()
             screen.waitForIdle()
             val stillThere = androidx.compose.ui.test.isFocused().and(androidx.compose.ui.test.hasContentDescription(field))
             assertTrue("the field lets the keyboard go", screen.onAllNodes(stillThere).fetchSemanticsNodes().isEmpty())
@@ -1142,11 +1146,11 @@ class AppOnDeviceTest {
             waitForText("Kahvi", seconds = 60)
 
             // A press on the task opens it for editing.
-            screen.onNodeWithText("Kahvi").performClick()
+            screen.onNodeWithText("Kahvi").press()
             waitForPicture("Tehtävän teksti")
             screen.onNodeWithContentDescription("Tehtävän teksti").performTextReplacement("Kahvi ja tee")
             waitForText("Kiinnitä")
-            screen.onNodeWithText("Kiinnitä").performClick()
+            screen.onNodeWithText("Kiinnitä").press()
             waitWithScreen("the edited and pinned task on the computer") { open(computer!!.tasks).any { it.text == "Kahvi ja tee" && it.pinned } }
 
             // Held for a moment and dragged above another one.
@@ -1280,13 +1284,13 @@ class AppOnDeviceTest {
         openApp(Tab.HOME).use {
             waitForTextWith("Testirivi toinen")
             // The newest line is the first one with a delete button.
-            screen.onAllNodesWithContentDescription("Poista tapahtuma")[0].performScrollTo().performClick()
+            screen.onAllNodesWithContentDescription("Poista tapahtuma")[0].performScrollTo().press()
             waitFor("the line to be removed") { NodeHolder.activityLines().none { it.endsWith("Testirivi toinen") } }
             assertEquals(before - 1, NodeHolder.activity.entries().size)
             assertTrue(NodeHolder.activityLines().any { it.endsWith("Testirivi ensimmäinen") })
             screen.waitUntil(10_000) { screen.onAllNodesWithText("Testirivi toinen", substring = true).fetchSemanticsNodes().isEmpty() }
 
-            screen.onNodeWithText("Tyhjennä tapahtumat").performScrollTo().performClick()
+            screen.onNodeWithText("Tyhjennä tapahtumat").performScrollTo().press()
             waitFor("the list to be empty") { NodeHolder.activity.entries().isEmpty() }
             waitForText("Ei vielä tapahtumia.")
         }
