@@ -199,6 +199,7 @@ class AppOnDeviceTest {
             "timed out waiting for: $what\n" +
                 "phone: link=${node?.linkState} status=${node?.engine?.status()} problems=${node?.engine?.problems()} error=${NodeHolder.error}\n" +
                 "computer: link=${computer?.linkState} status=${computer?.engine?.status()} problems=${computer?.engine?.problems()}\n" +
+                "tasks: phone=${open(node?.tasks).map { it.text }} computer=${open(computer?.tasks).map { it.text }}\n" +
                 "notes: phone=${notesOf(node?.notes)} computer=${notesOf(computer?.notes)}\n" +
                 "phone folder: ${phoneFolder.walkTopDown().map { it.relativeTo(phoneFolder).path }.take(60).toList()}\n" +
                 "computer folder: ${pcFolder.toFile().walkTopDown().map { it.relativeTo(pcFolder.toFile()).path }.take(60).toList()}",
@@ -1162,6 +1163,38 @@ class AppOnDeviceTest {
         assertTrue("earlier versions do not go to the trash", NodeHolder.node!!.engine.trashItems().none { it.originalPath.contains(".tehtavat") })
         waitFor("both to be done") { bothIdle() }
         assertEquals("one hidden file from each device", 2, File(phoneFolder, ".tehtavat").list()!!.size)
+    }
+
+    @Test
+    fun t16gb_keyboardThatGoesOnAfterEnterAddsTheTaskOnce() {
+        waitUntilConnected()
+        openApp(Tab.TASKS).use {
+            val field = "Lisää tehtävä listaan Tehtävät"
+            press(field)
+            screen.waitForIdle()
+            screen.onNodeWithContentDescription(field).assertIsFocused()
+            // What keyboards do: the word is finished once more, or the next one begun, before the
+            // screen has been drawn again and the field emptied.
+            it.onActivity { activity ->
+                val keyboard = activity.currentFocus!!.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+                keyboard.commitText("Rusinat\n", 1)
+                keyboard.finishComposingText()
+            }
+            screen.waitForIdle()
+            assertEquals("added once", 1, phoneTasks().count { text -> text == "Rusinat" })
+            it.onActivity { activity ->
+                val keyboard = activity.currentFocus!!.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+                keyboard.commitText("Sokeri\n", 1)
+                keyboard.commitText("Ma", 1)
+            }
+            screen.waitForIdle()
+            assertEquals("added once", 1, phoneTasks().count { text -> text == "Sokeri" })
+            val left = screen.onNodeWithContentDescription(field).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+            assertEquals("only the new word is in the field", "Ma", left)
+            screen.onNodeWithContentDescription(field).performTextReplacement("")
+        }
+        val store = NodeHolder.node!!.tasks
+        open(store).filter { task -> task.text == "Rusinat" || task.text == "Sokeri" }.forEach { task -> store.deleteTask(task.id) }
     }
 
     @Test
