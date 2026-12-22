@@ -380,4 +380,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "MyFolder ${version}" \
-            --notes "Asenna APK puhelimeen ja MSI tietokoneeseen. Tietokoneen vanhaa versiota ei tarvitse sulkea ennen asennusta. Ohjeet ovat README-tiedostossa."
+            --notes "Asenna APK puhelimeen ja MSI tietokoneeseen, sama versio kumpaankin. Tietokoneen vanhaa versiota ei tarvitse sulkea ennen asennusta. Ohjeet ovat README-tiedostossa."

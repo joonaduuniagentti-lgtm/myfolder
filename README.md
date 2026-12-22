@@ -8,7 +8,7 @@ toiseen. Pidä kansiossa aluksi vain tiedostoja, joista on kopio muualla.
 
 ## Asennus
 
-Uusin versio on repon [Releases-sivulla](../../releases).
+Uusin versio on repon [Releases-sivulla](../../releases). Asenna sama versio kumpaankin laitteeseen.
 
 - Puhelin: lataa `MyFolder-x.y.z.apk` ja salli asennus selaimesta.
 - Tietokone: lataa `MyFolder-x.y.z.msi` ja suorita se. Vanhaa versiota ei tarvitse
