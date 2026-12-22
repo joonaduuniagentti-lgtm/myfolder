@@ -88,9 +88,9 @@ private class Pair2(
         fun partials(): List<Path> {
             val tmp = inbox.resolve(Courier.TMP_DIR)
             return try {
-                Files.newDirectoryStream(tmp).use { it.toList() }
+                FileOps.list(tmp)
             } catch (_: java.nio.file.NoSuchFileException) {
-                emptyList() // removed because it was empty
+                emptyList() // removed because it was empty, perhaps while it was being read
             }
         }
     }
