@@ -1,0 +1,383 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every push runs all the tests and builds both installers. Commit message markers:
+#   [skip ci]     nothing runs (GitHub's own marker)
+#   [julkaisu]    on main: also publish a release when everything has passed
+#   [kuvat]       only compile both apps and draw their screens into pictures (while working on the look)
+#
+# Nothing here runs for pull requests, so nobody else's code gets near the signing key.
+jobs:
+  pictures:
+    name: Pictures of the screens
+    if: ${{ contains(github.event.head_commit.message, '[kuvat]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Compile both apps
+        run: ./gradlew :desktop:compileKotlin :android:compileReleaseKotlin :android:processReleaseResources :android:compileDebugAndroidTestKotlin --continue --console=plain
+
+      - name: Use the computer's screens
+        run: ./gradlew :desktop:test --console=plain
+
+      - name: Draw the screens
+        if: always()
+        run: PRINT_PICTURES=1 ./gradlew :desktop:pictures --console=plain
+
+  android:
+    name: Core tests and Android APK
+    if: ${{ !contains(github.event.head_commit.message, '[kuvat]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Let work branches save the dependency cache too, so builds do not
+          # download everything again on every run.
+          cache-read-only: false
+
+      - name: Test core
+        run: ./gradlew :core:test --stacktrace
+
+      # Only a push to main gets the release key; other builds are signed with a debug key.
+      # The password is no secret, because it is of no use without the key file.
+      - name: Build the APK
+        env:
+          SIGNING_KEY: ${{ github.ref == 'refs/heads/main' && secrets.SIGNING_KEY || '' }}
+          MYFOLDER_SIGNING_PASSWORD: myfolder-dev
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            export MYFOLDER_SIGNING_KEY="$RUNNER_TEMP/signing.p12"
+            trap 'rm -f "$MYFOLDER_SIGNING_KEY"' EXIT
+            (umask 077; printf '%s' "$SIGNING_KEY" | base64 --decode --ignore-garbage > "$MYFOLDER_SIGNING_KEY")
+          else
+            echo '::notice::No release key: the APK is signed with a debug key.'
+          fi
+          ./gradlew :android:assembleRelease --stacktrace
+
+      # A phone installs an update only when it is signed with the same key as the version it has.
+      - name: Check who signed the APK
+        env:
+          EXPECTED: 3137f2ac9b3ffc5a9d288f548f033a70ea01619c2be79aadd48e37f36eb8cc20
+          RELEASING: ${{ github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[julkaisu]') }}
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs android/build/outputs/apk/release/android-release.apk | tee certs.txt
+          if grep -qi "certificate SHA-256 digest: $EXPECTED" certs.txt; then
+            echo 'Signed with the release key.'
+          elif [ "$RELEASING" = true ]; then
+            echo '::error::The APK is not signed with the release key, so it cannot be published. Check the secret SIGNING_KEY.'
+            exit 1
+          else
+            echo '::notice::Not signed with the release key: this APK does not install over a released version.'
+          fi
+
+      - name: Collect the APK
+        run: |
+          version=$(grep '^appVersion=' gradle.properties | cut -d= -f2)
+          mkdir -p dist
+          cp android/build/outputs/apk/release/android-release.apk "dist/MyFolder-${version}.apk"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reports-linux
+          path: '**/build/reports/**'
+          if-no-files-found: ignore
+
+  # The whole sync test suite and the app's own end-to-end test, on a real Android system.
+  # Linux and Windows cannot show how Android's own version of Java behaves; this can.
+  emulator:
+    name: Tests on Android ${{ matrix.android }} (emulator)
+    if: ${{ !contains(github.event.head_commit.message, '[kuvat]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 30        # the oldest Android the app supports
+            android: 11
+            target: default
+          - api: 34
+            android: 14
+            target: default
+          - api: 35
+            android: 15
+            target: google_apis
+          - api: 36
+            android: 16
+            target: google_apis
+          # Android 17 (API 37) had no emulator image on the runners in December 2026. Add it
+          # here when it appears: local network access needs its own permission there.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Free disk space for the emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk
+          df -h / | tail -n 1
+
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the app and its tests
+        run: ./gradlew :android:assembleDebug :android:assembleDebugAndroidTest --stacktrace
+
+      - name: Run the tests on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          disk-size: 4096M
+          ram-size: 4096M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: |
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell pm path android >/dev/null 2>&1 && break; sleep 10; done
+            ./gradlew :android:installDebug || (sleep 45; ./gradlew :android:installDebug)
+            adb shell appops set io.github.joonaduuniagentti.myfolder MANAGE_EXTERNAL_STORAGE allow
+            ./gradlew :android:connectedDebugAndroidTest --stacktrace || (adb logcat -d -t 4000 > android/build/logcat.txt; exit 1)
+
+      - name: Show the test results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob('android/build/outputs/androidTest-results/connected/**/*.xml', recursive=True)
+          if not files:
+              print('No test result files were produced.')
+          total = failed = skipped = 0
+          for f in files:
+              for case in ET.parse(f).getroot().iter('testcase'):
+                  total += 1
+                  name = f"{case.get('classname','').split('.')[-1]}.{case.get('name')}"
+                  bad = case.find('failure') if case.find('failure') is not None else case.find('error')
+                  if case.find('skipped') is not None:
+                      skipped += 1
+                      print('SKIPPED', name)
+                  elif bad is not None:
+                      failed += 1
+                      print('FAILED ', name)
+                      print('        ' + (bad.text or bad.get('message') or '').strip()[:3000].replace('\n', '\n        '))
+          print(f'TOTAL {total}  FAILED {failed}  SKIPPED {skipped}')
+          PY
+          if [ -f android/build/logcat.txt ]; then
+            echo '--- log lines from the app ---'
+            grep -E 'AndroidRuntime|FATAL|myfolder|MyFolder|TestRunner' android/build/logcat.txt | tail -n 150 || true
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-results-android-${{ matrix.android }}
+          path: |
+            android/build/outputs/androidTest-results/**
+            android/build/reports/androidTests/**
+            android/build/logcat.txt
+          if-no-files-found: ignore
+
+  windows:
+    name: Core tests and Windows installer
+    if: ${{ !contains(github.event.head_commit.message, '[kuvat]') }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Let work branches save the dependency cache too, so builds do not
+          # download everything again on every run.
+          cache-read-only: false
+
+      # The small program behind "Lähetä puhelimeen" in the right-click menu. It is compiled with
+      # the C# compiler that is part of Windows, and packaged with the app by the next step.
+      - name: Build the right-click helper
+        shell: pwsh
+        run: |
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (-not (Test-Path $csc)) { throw "The C# compiler was not found at $csc" }
+          New-Item -ItemType Directory -Force desktop/resources/windows | Out-Null
+          & $csc /nologo /target:winexe /optimize+ /warnaserror+ /out:desktop\resources\windows\MyFolderSend.exe desktop\helper\MyFolderSend.cs
+          if ($LASTEXITCODE -ne 0) { throw 'The helper did not compile.' }
+          Get-Item desktop/resources/windows/MyFolderSend.exe | Format-List Name, Length
+
+      - name: Test core and build the installer
+        shell: bash
+        run: ./gradlew :core:test :desktop:test :desktop:createDistributable :desktop:packageMsi --stacktrace
+
+      # Runs the packaged app itself: pairs two nodes over an encrypted loopback
+      # connection and syncs files, using the Java runtime that ships in the installer.
+      - name: Self-test the packaged app
+        shell: bash
+        run: |
+          exe=$(find desktop/build/compose/binaries -name MyFolder.exe | head -1)
+          echo "Testing $exe"
+          test -n "$exe"
+          "$exe" --self-test selftest.txt || true
+          cat selftest.txt
+          grep -q "^OK" selftest.txt
+
+      # jpackage has no setting for closing a running app during an update, so the finished
+      # installer gets two extra steps: close MyFolder before files are replaced, start it after.
+      - name: Add the close-and-restart steps to the installer
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi | Select-Object -First 1
+          ./desktop/installer/patch-msi.ps1 -Msi $msi.FullName -Script desktop/installer/close-running.js
+
+      # The real thing on a real Windows: the newest released version is installed and started,
+      # and the new installer is run over it without closing the app first.
+      - name: Update over the latest release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String -Path gradle.properties -Pattern '^appVersion=(.+)$').Matches[0].Groups[1].Value.Trim()
+          $released = @(gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=20" --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the releases.' }
+          $latest = $released | Where-Object { $_ -ne "v$version" } | Select-Object -First 1
+          if (-not $latest) {
+            Write-Host '::notice::No earlier release to update from; the update was not tested.'
+            exit 0
+          }
+          New-Item -ItemType Directory -Force old | Out-Null
+          gh release download $latest --repo $env:GITHUB_REPOSITORY --pattern '*.msi' --dir old
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the $latest installer." }
+          $old = Get-ChildItem old/*.msi | Select-Object -First 1
+          $new = Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi | Select-Object -First 1
+          ./desktop/installer/test-upgrade.ps1 -OldMsi $old.FullName -NewMsi $new.FullName -NewVersion $version
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-logs
+          path: |
+            *install-old.log
+            *install-new.log
+            *uninstall.log
+          if-no-files-found: ignore
+
+      - name: Collect the installer
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp desktop/build/compose/binaries/main/msi/*.msi dist/
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/*.msi
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reports-windows
+          path: '**/build/reports/**'
+          if-no-files-found: ignore
+
+  # Publishes a GitHub release when a commit message on main contains [julkaisu] and the
+  # appVersion (gradle.properties) has no release yet. To release: raise appVersion
+  # and appVersionCode, and put [julkaisu] in the commit message.
+  release:
+    name: Publish release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[julkaisu]')
+    needs: [android, windows, emulator]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: dist
+
+      - name: Create the release if this version has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep '^appVersion=' gradle.properties | cut -d= -f2)
+          tag="v${version}"
+          ls -l dist
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A run that was cancelled while uploading can leave a release with only one of
+            # the two files. Such a release is completed; a complete one is left alone.
+            count=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')
+            if [ "$count" -lt 2 ]; then
+              echo "Release $tag exists with $count file(s); adding the missing ones."
+              gh release upload "$tag" dist/*.apk dist/*.msi --repo "$GITHUB_REPOSITORY" --clobber
+            else
+              echo "Release $tag already exists, nothing to publish."
+            fi
+            exit 0
+          fi
+          gh release create "$tag" dist/*.apk dist/*.msi \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "MyFolder ${version}" \
+            --notes "Asenna APK puhelimeen ja MSI tietokoneeseen. Tietokoneen vanhaa versiota ei tarvitse sulkea ennen asennusta. Ohjeet ovat README-tiedostossa."

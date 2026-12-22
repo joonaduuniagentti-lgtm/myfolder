@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+# Signing keys never belong here
+*.p12
+*.jks
+*.keystore
+# Built by the pipeline before packaging
+desktop/resources/windows/MyFolderSend.exe

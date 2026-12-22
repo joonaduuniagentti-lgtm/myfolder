@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_note_round"
+        android:shortcutId="new_note"
+        android:shortcutLongLabel="@string/new_note"
+        android:shortcutShortLabel="@string/new_note">
+        <intent
+            android:action="io.github.joonaduuniagentti.myfolder.NEW_NOTE"
+            android:targetClass="io.github.joonaduuniagentti.myfolder.MainActivity"
+            android:targetPackage="io.github.joonaduuniagentti.myfolder" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_task_round"
+        android:shortcutId="new_task"
+        android:shortcutLongLabel="@string/new_task"
+        android:shortcutShortLabel="@string/new_task">
+        <intent
+            android:action="io.github.joonaduuniagentti.myfolder.NEW_TASK"
+            android:targetClass="io.github.joonaduuniagentti.myfolder.MainActivity"
+            android:targetPackage="io.github.joonaduuniagentti.myfolder" />
+    </shortcut>
+</shortcuts>

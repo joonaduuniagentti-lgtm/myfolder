@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MyFolder</string>
+    <string name="new_note">Uusi muistiinpano</string>
+    <string name="widget_title">Muistiinpanot</string>
+    <string name="widget_empty">Ei vielä muistiinpanoja. Aloita plus-painikkeesta.</string>
+    <string name="widget_description">Viimeisimmät muistiinpanot ja uuden lisäys yhdellä painalluksella</string>
+    <string name="new_task">Uusi tehtävä</string>
+    <string name="tasks_title">Tehtävät</string>
+    <string name="tasks_empty">Ei avoimia tehtäviä. Lisää uusi plus-painikkeesta.</string>
+    <string name="tasks_description">Avoimet tehtävät. Ympyrästä tehtävä valmistuu, ja plus lisää uuden</string>
+    <!-- The entries in the share menu of other apps. -->
+    <string name="share_folder">Jakokansio</string>
+    <string name="share_send">Lähetä tietokoneelle</string>
+</resources>
