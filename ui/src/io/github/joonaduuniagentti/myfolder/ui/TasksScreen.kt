@@ -51,6 +51,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -633,6 +634,8 @@ private fun AddBox(ui: TasksUi, list: TaskList, nav: Navigator, wide: Boolean) {
     val requester = remember { FocusRequester() }
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
+    val field = remember { FieldText() }
+    SideEffect { field.drawn(draft) }
     val wish = ui.addWish
     LaunchedEffect(wish) {
         if (wish?.id != list.id) return@LaunchedEffect
@@ -642,7 +645,9 @@ private fun AddBox(ui: TasksUi, list: TaskList, nav: Navigator, wide: Boolean) {
     }
 
     fun add() {
-        if (ui.add(list.id)) scope.launch { ui.spot(list.id).state.scrollToItem(0) }
+        if (!ui.add(list.id)) return
+        field.added()
+        scope.launch { ui.spot(list.id).state.scrollToItem(0) }
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).anchor(area)
@@ -652,7 +657,8 @@ private fun AddBox(ui: TasksUi, list: TaskList, nav: Navigator, wide: Boolean) {
             Glyph(Icons.Plus, color, 18.dp, Modifier.offset(y = 12.dp))
             BasicTextField(
                 draft,
-                { new ->
+                { now ->
+                    val new = field.changed(now)
                     // What the field had a moment ago, which may be newer than what was last drawn.
                     val entered = if (ui.onPhone) enterPressed(ui.drafts[list.id] ?: TextFieldValue(), new) else null
                     if (entered != null) {
